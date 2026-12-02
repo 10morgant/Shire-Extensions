@@ -1,0 +1,148 @@
+{
+  "name": "bilbo-devices",
+  "displayName": "Bilbo Devices Viewer",
+  "description": "View the Bilbo Devices in a tree view, with links to the NetBox device pages.",
+  "version": "0.0.91",
+  "icon": "media/icon.png",
+  "publisher": "local",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "bilbo-devices",
+          "title": "Bilbo Devices",
+          "icon": "media/bilbo.svg"
+        }
+      ]
+    },
+    "views": {
+      "bilbo-devices": [
+        {
+          "id": "bilbo-devices.devices",
+          "name": "Bilbo Devices",
+          "icon": "media/bilbo.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "bilbo-devices.openDevicePage",
+        "title": "Open Device Page",
+        "category": "Bilbo Devices",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "bilbo-devices.refresh",
+        "title": "Refresh Devices",
+        "category": "Bilbo Devices",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "bilbo-devices.openDevicesPage",
+        "title": "Open Device Page",
+        "category": "Bilbo Devices",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "bilbo-devices.toggleBrowser",
+        "title": "Toggle Integrated Browser",
+        "category": "Bilbo Devices",
+        "icon": "$(link-external)",
+        "toggled": {
+          "condition": "config.bilbo-devices.netbox.integratedBrowser",
+          "icon": "$(link-internal)",
+          "tooltip": "Opening links in the integrated browser (click to use the external browser)"
+        }
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "bilbo-devices.refresh",
+          "when": "view == bilbo-devices.devices",
+          "group": "navigation"
+        },
+        {
+          "command": "bilbo-devices.openDevicesPage",
+          "when": "view == bilbo-devices.devices",
+          "group": "navigation"
+        },
+        {
+          "command": "bilbo-devices.toggleBrowser",
+          "when": "view == bilbo-devices.devices",
+          "group": "navigation2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "bilbo-devices.openDevicePage",
+          "when": "view == bilbo-devices.devices && viewItem == device.linked",
+          "group": "inline"
+        }
+      ]
+    },
+    "configuration": [
+      {
+        "title": "Bilbo Devices",
+        "properties": {
+          "bilbo-devices.netbox.url": {
+            "type": "string",
+            "default": "https://demo.netbox.dev",
+            "markdownDescription": "URL of the NetBox instance."
+          },
+          "bilbo-devices.netbox.filters": {
+            "type": "object",
+            "default": {
+              "location_id": "1"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "markdownDescription": "Query parameters used to filter devices from the NetBox API."
+          },
+          "bilbo-devices.netbox.username": {
+            "type": "string",
+            "default": "Dwight Schrute",
+            "markdownDescription": "Username for the NetBox instance."
+          },
+          "bilbo-devices.netbox.integratedBrowser": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Use the integrated browser for NetBox links."
+          },
+          "bilbo-devices.netbox.autoRefreshInterval": {
+            "type": "number",
+            "default": 600,
+            "markdownDescription": "Interval in seconds for automatically refreshing devices from NetBox."
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "bun build src/extension.ts --outfile dist/extension.js --target node --format cjs --external vscode",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "package": "bun run build && vsce package --no-dependencies --allow-missing-repository --skip-license"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "@types/vscode": "1.93.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.0.2"
+  }
+}
