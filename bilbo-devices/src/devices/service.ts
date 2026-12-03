@@ -33,23 +33,45 @@ export class DeviceService implements vscode.Disposable {
         const nb_url = cfg.get<string>("netbox.url", "");
         const token = NETBOX_TOKEN;
 
-        const url = `${nb_url}${path}`;
+        if (!nb_url && !/^https?:\/\//i.test(path)) {
+            throw new Error("NetBox URL is not configured (setting 'bilbo-devices.netbox.url').");
+        }
+
+        // Pagination "next" links from NetBox are absolute URLs.
+        const url = /^https?:\/\//i.test(path) ? path : `${nb_url.replace(/\/+$/, "")}${path}`;
 
         console.log(`Fetching URL: ${url}`);
         console.table({path, nb_url, url, token});
 
 
-        const res = await fetch(url, {
+        let res: Response;
+        try {
+            res = await fetch(url, {
             headers: {
                 // v1 tokens use "Token <key>". NetBox 4.5+ v2 tokens use "Bearer nbt_<key>.<token>".
                 Authorization: token.startsWith("nbt_") ? `Bearer ${token}` : `Token ${token}`,
                 Accept: "application/json",
             },
-        });
-        if (!res.ok) {
-            throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
+            });
+        } catch (err) {
+            console.error(`Network error fetching URL: ${url}`, err);
+            throw new Error(`Request to ${url} failed: ${describeError(err)}`, {cause: err});
         }
-        return res.json() as Promise<T>;
+
+        if (!res.ok) {
+            const errorText = await res.text().catch(() => "");
+            console.error(`Error fetching URL: ${url}`);
+            console.error(`Status: ${res.status} ${res.statusText}`);
+            console.error(`Response: ${errorText}`);
+            const detail = extractDetail(errorText);
+            throw new Error(`Request to ${url} failed with HTTP ${res.status} ${res.statusText}${detail ? `: ${detail}` : ""}`);
+        }
+
+        try {
+            return await res.json() as T;
+        } catch (err) {
+            throw new Error(`Invalid JSON response from ${url}: ${describeError(err)}`, {cause: err});
+        }
     }
 
     async getAll<T>(path: string, params: URLSearchParams): Promise<T[]> {
@@ -105,22 +127,58 @@ export class DeviceService implements vscode.Disposable {
             const params = new URLSearchParams(filter);   // feeds straight into your service
 
             const devices = await this.searchDevices(params);
-            console.table({devices: devices.map(d => ({id: d.id, name: d.name, display: d.display, url: d.url, device_type: d.device_type}))});
 
             const contacts = await this.contactsByDevice(devices.map(d => d.id));
             for (const d of devices) {
                 d.assignments = contacts.get(d.id) ?? [];
             }
 
+            this._error = undefined;
             if (devices !== this._devices) {
                 this._devices = devices;
                 this._onDidChange.fire(this._devices);
             }
 
         } catch (error) {
-            this._error = error as Error;
+            this._error = error instanceof Error ? error : new Error(String(error));
             this._onDidChange.fire([]);
             console.error(error);
+            vscode.window.showErrorMessage(`Failed to load devices: ${this._error.message}`);
         }
+    }
+}
+
+/** Walks the `cause` chain (undici hides the real reason behind "fetch failed"). */
+function describeError(err: unknown): string {
+    const parts: string[] = [];
+    const seen = new Set<unknown>();
+    let cur: unknown = err;
+    while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        if (cur instanceof Error) {
+            const e = cur as Error & { code?: string; errors?: unknown[] };
+            let msg = e.message || e.name;
+            if (e.code && !msg.includes(e.code)) msg = `${e.code}: ${msg}`;
+            if (Array.isArray(e.errors) && e.errors.length) {
+                msg += ` (${e.errors.map(describeError).join("; ")})`;
+            }
+            parts.push(msg);
+            cur = e.cause;
+        } else {
+            parts.push(String(cur));
+            break;
+        }
+    }
+    return parts.filter((p, i) => p !== parts[i - 1]).join(" → ") || "Unknown error";
+}
+
+function extractDetail(body: string): string {
+    if (!body) return "";
+    try {
+        const json = JSON.parse(body);
+        if (typeof json?.detail === "string") return json.detail;
+        return JSON.stringify(json).slice(0, 300);
+    } catch {
+        return body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
     }
 }
