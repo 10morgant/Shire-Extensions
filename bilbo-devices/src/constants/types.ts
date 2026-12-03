@@ -11,12 +11,24 @@ export interface NetboxDevice {
     url: string;
     assignments?: ContactAssignment[];
     device_type?: NetboxDeviceType
+    comments?:string
+    description?:string
 }
 
 export interface NetboxDeviceType {
     id: number;
     url: string;
     display: string;
+    model: string;
+    device_count: number;
+    manufacturer: NetboxDeviceManufacturer;
+}
+
+export interface NetboxDeviceManufacturer {
+    id: number;
+    url: string;
+    display: string;
+    name: string;
 }
 
 export interface ContactAssignment {
@@ -29,12 +41,14 @@ export interface ContactAssignment {
 }
 
 export interface DeviceNode {
-    id: string
+    id: number
     name: string
     display: string
     url: string
     assignments?: ContactAssignment[]
     device_type: NetboxDeviceType
+    comments?:string
+    description?:string
 }
 
 export interface Page<T> {
@@ -43,3 +57,11 @@ export interface Page<T> {
     previous: string | null;
     results: T[];
 }
+
+export type GroupNode = {
+    kind: "group";
+    key: string;
+    label: string;
+};
+
+export type TreeNode = GroupNode | DeviceNode;

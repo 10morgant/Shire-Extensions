@@ -1,11 +1,13 @@
 // The module 'vscode' contains the VS Code extensibility API
 // Import the module and reference it with the alias vscode in your code below
 import * as vscode from 'vscode';
-import {DevicesProvider} from './devices/view';
+import {AllDevicesTree} from './devices/allDevicesView';
 import {Store} from './utils/store';
 import {DeviceService} from './devices/service';
 import {openDevicePage, updateHeader} from "./devices/functions";
 import {openLink} from "./utils/helpers";
+import {MyDevicesTree} from "./devices/myDevicesView";
+import {DeviceNode} from "./constants/types";
 
 // This method is called when your extension is activated
 // Your extension is activated the very first time the command is executed
@@ -16,18 +18,39 @@ export function activate(context: vscode.ExtensionContext) {
     const devicesService = new DeviceService();
     context.subscriptions.push(devicesService);
     devicesService.refresh();
-    const devicesProvider = new DevicesProvider(store, devicesService)
+    const allDevicesProvider = new AllDevicesTree(store, devicesService)
+    const myDevicesProvider = new MyDevicesTree(store, devicesService)
 
     const autoRefreshInterval = cfg.get<number>("netbox.autoRefreshInterval", 0) * 1000;
     if (autoRefreshInterval > 0) devicesService.startPolling(autoRefreshInterval);
 
+    // vscode.window.registerTreeDataProvider('bilbo-devices.my-devices', myDevicesProvider);
+    const myDevicesTree = vscode.window.createTreeView('bilbo-devices.my-devices', {
+        treeDataProvider: myDevicesProvider,
+        showCollapseAll: true
+    });
+    myDevicesTree.title = `My devices`
+    // updateHeader(myDevicesTree, devicesService.devices);
 
-    vscode.window.registerTreeDataProvider('bilbo-devices.devices', devicesProvider);
-    const devicesTree = vscode.window.createTreeView('bilbo-devices.devices', {treeDataProvider: devicesProvider});
-    updateHeader(devicesTree, devicesService.devices);
+
+    // vscode.window.registerTreeDataProvider('bilbo-devices.all-devices', allDevicesProvider);
+    const allDevicesTree = vscode.window.createTreeView('bilbo-devices.all-devices', {
+        treeDataProvider: allDevicesProvider,
+        showCollapseAll: true
+    });
+    updateHeader(allDevicesTree, devicesService.devices);
 
     vscode.commands.registerCommand('bilbo-devices.openDevicePage', openDevicePage);
-    vscode.commands.registerCommand("bilbo-devices.refresh", () => devicesService.refresh());
+    vscode.commands.registerCommand("bilbo-devices.refresh", () =>
+        vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: "Refreshing netbox devices...",
+                cancellable: false,
+            },
+            () => devicesService.refresh()
+        )
+    );
     vscode.commands.registerCommand("bilbo-devices.toggleBrowser", async () => {
         const cfg = vscode.workspace.getConfiguration("bilbo-devices");
         const current = cfg.get<boolean>("netbox.integratedBrowser", true);
@@ -57,15 +80,18 @@ export function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(
         devicesService.onDidChange(() => {
-            devicesProvider.refresh()
-            updateHeader(devicesTree, devicesService.devices)
+            allDevicesProvider.refresh()
+            myDevicesProvider.refresh()
+            updateHeader(allDevicesTree, devicesService.devices)
         }), // tree updates
-        vscode.commands.registerCommand("bilbo-devices.refresh", () => devicesService.refresh()),
     );
 
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration(e => {
-            if (e.affectsConfiguration("bilbo-devices.netbox.username")) devicesProvider.refresh();
+            if (e.affectsConfiguration("bilbo-devices.netbox.username")) {
+                allDevicesProvider.refresh()
+                myDevicesProvider.refresh()
+            }
             if (e.affectsConfiguration("bilbo-devices.netbox")) void devicesService.refresh();
             if (e.affectsConfiguration("bilbo-devices.netbox.autoRefreshInterval")) {
                 const autoRefreshInterval = cfg.get<number>("netbox.autoRefreshInterval", 0) * 1000;
@@ -74,7 +100,30 @@ export function activate(context: vscode.ExtensionContext) {
             }
         })
     );
+    context.subscriptions.push(myDevicesTree, allDevicesTree);
 
+    const setPinned = async (node: DeviceNode | undefined, pinned: boolean) => {
+        if (!node) {
+            vscode.window.showErrorMessage("Select a device first.");
+            return;
+        }
+
+        try {
+            await store.setPinnedDevices(node.id, pinned);
+            myDevicesProvider.refresh();
+            allDevicesProvider.refresh();
+        } catch (error) {
+            console.error("Failed to update pinned devices", error);
+            vscode.window.showErrorMessage("Failed to update pinned devices.");
+        }
+    };
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand("bilbo-devices.pinDevice",
+            (node?: DeviceNode) => setPinned(node, true)),
+        vscode.commands.registerCommand("bilbo-devices.unpinDevice",
+            (node?: DeviceNode) => setPinned(node, false)),
+    )
 
 }
 

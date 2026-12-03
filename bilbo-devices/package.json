@@ -2,7 +2,7 @@
   "name": "bilbo-devices",
   "displayName": "Bilbo Devices Viewer",
   "description": "View the Bilbo Devices in a tree view, with links to the NetBox device pages.",
-  "version": "0.0.91",
+  "version": "0.0.126",
   "icon": "media/icon.png",
   "publisher": "local",
   "license": "MIT",
@@ -31,7 +31,12 @@
     "views": {
       "bilbo-devices": [
         {
-          "id": "bilbo-devices.devices",
+          "id": "bilbo-devices.my-devices",
+          "name": "Bilbo Devices",
+          "icon": "media/bilbo.svg"
+        },
+        {
+          "id": "bilbo-devices.all-devices",
           "name": "Bilbo Devices",
           "icon": "media/bilbo.svg"
         }
@@ -63,26 +68,35 @@
         "icon": "$(link-external)",
         "toggled": {
           "condition": "config.bilbo-devices.netbox.integratedBrowser",
-          "icon": "$(link-internal)",
+          "icon": "$(link)",
           "tooltip": "Opening links in the integrated browser (click to use the external browser)"
         }
+      },
+      {
+        "command": "bilbo-devices.pinDevice",
+        "title": "Pin Device",
+        "category": "Bilbo Devices",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "bilbo-devices.unpinDevice",
+        "title": "Unpin Device",
+        "category": "Bilbo Devices",
+        "icon": "$(pinned)"
       }
     ],
     "menus": {
       "view/title": [
         {
           "command": "bilbo-devices.refresh",
-          "when": "view == bilbo-devices.devices",
           "group": "navigation"
         },
         {
           "command": "bilbo-devices.openDevicesPage",
-          "when": "view == bilbo-devices.devices",
           "group": "navigation"
         },
         {
           "command": "bilbo-devices.toggleBrowser",
-          "when": "view == bilbo-devices.devices",
           "group": "navigation2"
         }
       ],
@@ -90,6 +104,21 @@
         {
           "command": "bilbo-devices.openDevicePage",
           "when": "view == bilbo-devices.devices && viewItem == device.linked",
+          "group": "inline"
+        },
+        {
+          "command": "bilbo-devices.openDevicePage",
+          "when": "(view == bilbo-devices.my-devices || view == bilbo-devices.all-devices) && (viewItem == device.linked.pinned || viewItem == device.linked.unpinned)",
+          "group": "inline"
+        },
+        {
+          "command": "bilbo-devices.pinDevice",
+          "when": "(view == bilbo-devices.my-devices || view == bilbo-devices.all-devices) && (viewItem == device.linked.unpinned || viewItem == device.unlinked.unpinned)",
+          "group": "inline"
+        },
+        {
+          "command": "bilbo-devices.unpinDevice",
+          "when": "(view == bilbo-devices.my-devices || view == bilbo-devices.all-devices) && (viewItem == device.linked.pinned || viewItem == device.unlinked.pinned)",
           "group": "inline"
         }
       ]
@@ -105,9 +134,6 @@
           },
           "bilbo-devices.netbox.filters": {
             "type": "object",
-            "default": {
-              "location_id": "1"
-            },
             "additionalProperties": {
               "type": "string"
             },
@@ -115,7 +141,6 @@
           },
           "bilbo-devices.netbox.username": {
             "type": "string",
-            "default": "Dwight Schrute",
             "markdownDescription": "Username for the NetBox instance."
           },
           "bilbo-devices.netbox.integratedBrowser": {

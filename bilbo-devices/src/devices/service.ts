@@ -75,7 +75,7 @@ export class DeviceService implements vscode.Disposable {
     }
 
     async getAll<T>(path: string, params: URLSearchParams): Promise<T[]> {
-        params.set("limit", params.get("limit") ?? "100");
+        params.set("limit", params.get("limit") ?? "500");
         let url: string | null = `${path}?${params}`;
         const out: T[] = [];
         while (url) {

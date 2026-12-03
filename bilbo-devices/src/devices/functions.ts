@@ -1,6 +1,6 @@
 import {openLink} from "../utils/helpers";
 import {DEVICE_URL_TEMPLATE} from "../constants";
-import {DeviceNode, NetboxDevice} from "../constants/types";
+import {DeviceNode, NetboxDevice, TreeNode} from "../constants/types";
 import * as vscode from "vscode";
 
 export function deviceUrl(
@@ -17,13 +17,13 @@ export async function openDevicePage(node?: DeviceNode) {
     await openLink(deviceUrl(node), `Failed to generate URL for "${node.display}".`);
 }
 
-export function updateHeader(treeView: vscode.TreeView<DeviceNode>, devices: readonly NetboxDevice[]) {
+export function updateHeader(treeView: vscode.TreeView<TreeNode>, devices: readonly NetboxDevice[]) {
     const used = devices.filter(d => (d.assignments?.length ?? 0) > 0).length;
     const free = devices.length - used;
     const username = vscode.workspace.getConfiguration("bilbo-devices").get<string>("netbox.username") ?? "-";
     const mine = devices.filter(d => d.assignments?.map(a => a.contact.display).includes(username)).length;
 
-    treeView.title = `(${used} used · ${free} free)`;
+    treeView.title = `All devices`;
     treeView.description = `${used} used · ${free} free`;   // greyed text next to the view title
     treeView.badge = mine > 0
         ? {value: mine, tooltip: `My devices ${mine}.\n${free} device${free === 1 ? "" : "s"} free`}
