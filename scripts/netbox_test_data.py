@@ -745,17 +745,26 @@ class Generator:
     def contact_assignments(self) -> None:
         contacts = list(self.ids["contact"].values())
         roles = list(self.ids["contact_role"].values())
-        done = {(a["object_id"], a["contact"]["id"]) for a in self.nb.list("tenancy/contact-assignments")
-                if a["object_type"] == "dcim.site"}
+        done = {(a["object_type"], a["object_id"], a["contact"]["id"])
+                for a in self.nb.list("tenancy/contact-assignments")}
+        # object type -> (ids, how many contacts each gets)
+        targets = {
+            "dcim.site": ([self.ref("site", code) for code, *_ in self.site_specs], (3, 5)),
+            "tenancy.tenant": (list(self.ids["tenant"].values()), (1, 3)),
+            "dcim.location": ([o["id"] for o in self.nb.list("dcim/locations")
+                               if TAG_SLUG in [t["slug"] for t in o.get("tags", [])]], (1, 3)),
+            "dcim.rack": ([o["id"] for o in self.nb.list("dcim/racks", tag=TAG_SLUG)], (1, 2)),
+        }
         items = []
-        for code, *_ in self.site_specs:
-            sid = self.ref("site", code)
-            for c in self.rng.sample(contacts, 2):
-                if (sid, c) not in done:
-                    items.append({"object_type": "dcim.site", "object_id": sid, "contact": c,
-                                  "role": self.pick(roles), "priority": self.pick(["primary", "secondary"])})
-        if items:
-            self.nb.request("POST", "tenancy/contact-assignments", items)
+        for otype, (ids, (lo, hi)) in targets.items():
+            for oid in ids:
+                for c in self.rng.sample(contacts, min(len(contacts), self.rng.randint(lo, hi))):
+                    if (otype, oid, c) not in done:
+                        items.append({"object_type": otype, "object_id": oid, "contact": c,
+                                      "role": self.pick(roles),
+                                      "priority": self.pick(["primary", "secondary", "tertiary", "inactive"])})
+        for i in range(0, len(items), BATCH):
+            self.nb.request("POST", "tenancy/contact-assignments", items[i:i + BATCH])
         log(f"contact assignments created={len(items)}")
 
     def run(self, only: list[str] | None = None, skip: list[str] | None = None) -> None:

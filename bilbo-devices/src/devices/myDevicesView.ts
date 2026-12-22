@@ -82,7 +82,7 @@ export class MyDevicesTree implements vscode.TreeDataProvider<TreeNode> {
             );
             item.id = `my-group-${node.key}`;
             item.iconPath = new vscode.ThemeIcon(
-                node.key === "pinned" ? "star-full" : "chip", 
+                node.key === "pinned" ? "star-full" : "chip",
                 new vscode.ThemeColor(DEVICE_MINE_COLOUR)
             );
             return item;
@@ -122,10 +122,10 @@ export class MyDevicesTree implements vscode.TreeDataProvider<TreeNode> {
         md.appendMarkdown(
             `$(chip) **${node.display}**\n\n` +
             `Description: ${node.description ?? "None"}\n\n` +
-            `Type: ${node.device_type.display}\n\n` +
+            `Type: ${node.device_type?.display ?? "Unknown"}\n\n` +
             `Checked out to: ${node.assignments?.map(a => a.contact.display).join(", ") ?? "Unassigned"}\n\n` +
-            `Model: ${node.device_type.model}\n\n` +
-            `Manufacturer: ${node.device_type.manufacturer.display}\n\n` +
+            `Model: ${node.device_type?.model ?? "Unknown"}\n\n` +
+            `Manufacturer: ${node.device_type?.manufacturer.display ?? "Unknown"}\n\n` +
             `Comments: ${node.comments ?? "None"}\n\n`
         );
         item.tooltip = md;

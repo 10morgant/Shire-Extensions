@@ -2,7 +2,7 @@
   "name": "bilbo-devices",
   "displayName": "Bilbo Devices Viewer",
   "description": "View the Bilbo Devices in a tree view, with links to the NetBox device pages.",
-  "version": "0.0.149",
+  "version": "0.0.150",
   "icon": "media/icon.png",
   "publisher": "local",
   "license": "MIT",
@@ -95,6 +95,12 @@
         "title": "Expand All",
         "category": "Bilbo Devices",
         "icon": "$(expand-all)"
+      },
+      {
+        "command": "bilbo-devices.toggleGrouping",
+        "title": "Toggle Device Grouping",
+        "category": "Bilbo Devices",
+        "icon": "$(list-tree)"
       }
     ],
     "menus": {
@@ -119,6 +125,11 @@
         {
           "command": "bilbo-devices.expandAll",
           "when": "view == bilbo-devices.all-devices && bilbo-devices.allCollapsed",
+          "group": "navigation"
+        },
+        {
+          "command": "bilbo-devices.toggleGrouping",
+          "when": "view == bilbo-devices.all-devices",
           "group": "navigation"
         }
       ],

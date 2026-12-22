@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { Store } from "../utils/store";
 import { DeviceService } from "./service";
-import { DeviceNode, TreeNode } from "../constants/types";
+import { DeviceNode, GroupNode, NetboxDevice, TreeNode } from "../constants/types";
 import { getUsername, isAssignedToCurrentUser } from "../utils/helpers";
 import { DEVICE_INACTIVE_COLOUR, DEVICE_MINE_COLOUR, DEVICE_OTHER_COLOUR } from "../constants";
 
@@ -9,6 +9,7 @@ import { DEVICE_INACTIVE_COLOUR, DEVICE_MINE_COLOUR, DEVICE_OTHER_COLOUR } from 
 export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
     private readonly changed = new vscode.EventEmitter<void>();
     readonly onDidChangeTreeData = this.changed.event;
+    private grouping: "model" | "contact" = "model";
 
     private currentId: number | undefined;
 
@@ -17,6 +18,11 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
 
     refresh() {
         this.changed.fire();
+    }
+
+    toggleGrouping(): void {
+        this.grouping = this.grouping === "model" ? "contact" : "model";
+        this.refresh();
     }
 
     getModels(): string[] {
@@ -37,35 +43,57 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
 
     getParent(_node: TreeNode): TreeNode | undefined { return undefined; } // groups are top-level; devices are never revealed
 
-    getGroups(): TreeNode[] {
-        return this.getModels().map(model => ({ kind: "group", key: model, label: model }) as TreeNode);
-    }
-
-    // getUsername(): string {
-    //     const cfg = vscode.workspace.getConfiguration("bilbo-devices");
-    //     const username = readUserFromFile(cfg.get<string>("netbox.userPath", ""));
-    //     return username ?? "-";
-    // }
-
-    getChildren(node?: TreeNode): vscode.ProviderResult<TreeNode[]> {
-        if (!node) {
-            const models = this.getModels();
-            return models.map(model => ({
-                kind: "group",
-                key: model,
-                label: model,
-            }))
+    private groupsForDevice(device: NetboxDevice): { key: string; label: string }[] {
+        if (this.grouping === "model") {
+            const model = device.device_type?.model ?? "Unknown";
+            return [{ key: `model:${model}`, label: model }];
         }
 
+        const contacts = new Map<number, string>();
+        for (const assignment of device.assignments ?? []) {
+            contacts.set(assignment.contact.id, assignment.contact.display);
+        }
+
+        if (contacts.size === 0) {
+            return [{ key: "unassigned", label: "Unassigned" }];
+        }
+
+        return Array.from(contacts, ([id, label]) => ({
+            key: `contact:${id}`,
+            label,
+        }));
+    }
+
+    getGroups(): TreeNode[] {
+        const groups = new Map<string, { label: string; count: number }>();
+
+        for (const device of this.devicesService.devices) {
+            for (const group of this.groupsForDevice(device)) {
+                const existing = groups.get(group.key);
+                if (existing) {
+                    existing.count++;
+                } else {
+                    groups.set(group.key, { label: group.label, count: 1 });
+                }
+            }
+        }
+
+        return Array.from(groups, ([key, group]) => ({
+            kind: "group" as const,
+            key,
+            label: `${group.label} (${group.count})`,
+        })).sort((a, b) => a.label.localeCompare(b.label));
+    }
+
+    getChildren(node?: TreeNode): vscode.ProviderResult<TreeNode[]> {
+        if (!node) return this.getGroups();
         if (!("kind" in node)) return [];
 
         return this.devicesService.devices
-            .filter(device => {
-                const model = device.device_type?.model ?? "Unknown";
-                return node.key.startsWith(model);
-
-            })
-            .map(device => ({
+            .filter(device =>
+                this.groupsForDevice(device).some(group => group.key === node.key)
+            )
+            .map((device): DeviceNode => ({
                 id: device.id,
                 name: device.name ?? "Unknown",
                 display: device.display,
@@ -74,7 +102,8 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
                 device_type: device.device_type,
                 comments: device.comments,
                 description: device.description,
-            })) as DeviceNode[];
+                groupKey: node.key,
+            }));
     }
 
     getTreeItem(node: TreeNode): vscode.TreeItem {
@@ -103,7 +132,7 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
             }
         }
 
-        item.id = `device-${node.id}`;
+        item.id = `all-device-${JSON.stringify([node.groupKey, node.id])}`;
         item.description = `${assignments.map(a => a.contact.display).join(", ")}`
 
         const isCurrent = node.id === this.currentId;

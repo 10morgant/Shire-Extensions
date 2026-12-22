@@ -93,6 +93,18 @@ export function activate(context: vscode.ExtensionContext) {
 
         await openLink(url.toString(), "Failed to open devices page.");
     })
+    vscode.commands.registerCommand('bilbo-devices.toggleGrouping', async () => {
+        allDevicesProvider.toggleGrouping();
+
+        for (const group of allDevicesProvider.getGroups()) {
+            await allDevicesTree.reveal(group, {
+                expand: true,
+                select: false,
+                focus: false,
+            });
+        }
+        await setCollapsed(false);
+    })
 
     context.subscriptions.push(
         devicesService.onDidChange(() => {

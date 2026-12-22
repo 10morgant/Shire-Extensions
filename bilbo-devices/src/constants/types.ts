@@ -11,8 +11,8 @@ export interface NetboxDevice {
     url: string;
     assignments?: ContactAssignment[];
     device_type?: NetboxDeviceType
-    comments?:string
-    description?:string
+    comments?: string
+    description?: string
 }
 
 export interface NetboxDeviceType {
@@ -46,9 +46,11 @@ export interface DeviceNode {
     display: string
     url: string
     assignments?: ContactAssignment[]
-    device_type: NetboxDeviceType
-    comments?:string
-    description?:string
+    device_type?: NetboxDeviceType;
+    groupKey?: string;
+    comments?: string
+    description?: string
+
 }
 
 export interface Page<T> {
