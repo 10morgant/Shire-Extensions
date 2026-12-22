@@ -10,3 +10,7 @@ export const DEVICES = Object.keys(DEVICE_IDS);
 
 
 export const DEVICE_URL_TEMPLATE = "https://demo.netbox.dev/dcim/devices/{id}/";
+
+export const DEVICE_MINE_COLOUR = "charts.orange";
+export const DEVICE_OTHER_COLOUR = "charts.red";
+export const DEVICE_INACTIVE_COLOUR = "charts.green";

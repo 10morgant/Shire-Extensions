@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
-import {Store} from "../utils/store";
-import {DeviceService} from "./service";
-import {DeviceNode, GroupNode, TreeNode} from "../constants/types";
+import { Store } from "../utils/store";
+import { DeviceService } from "./service";
+import { DeviceNode, GroupNode, TreeNode } from "../constants/types";
+import { getUsername, isAssignedToCurrentUser, readUserFromFile } from "../utils/helpers";
+import { DEVICE_INACTIVE_COLOUR, DEVICE_MINE_COLOUR, DEVICE_OTHER_COLOUR } from "../constants";
 
 
 export class MyDevicesTree implements vscode.TreeDataProvider<TreeNode> {
@@ -37,14 +39,13 @@ export class MyDevicesTree implements vscode.TreeDataProvider<TreeNode> {
         if (!("kind" in node)) return [];
         if (node.key === "active") {
 
-            const username = vscode.workspace
-                .getConfiguration("bilbo-devices")
-                .get<string>("netbox.username") ?? "-";
+            const username = getUsername();
+            console.log("Current user name 1:", username);
 
             return this.devicesService.devices
                 .filter(device => {
                     const assignments = device.assignments ?? [];
-                    return assignments.map(a => a.contact.display).includes(username);
+                    return isAssignedToCurrentUser(assignments);
                 })
                 .map(device => ({
                     id: device.id,
@@ -81,28 +82,28 @@ export class MyDevicesTree implements vscode.TreeDataProvider<TreeNode> {
             );
             item.id = `my-group-${node.key}`;
             item.iconPath = new vscode.ThemeIcon(
-                node.key === "pinned" ? "star-full" : "chip"
+                node.key === "pinned" ? "star-full" : "chip", 
+                new vscode.ThemeColor(DEVICE_MINE_COLOUR)
             );
             return item;
         }
 
-        // const url = deviceUrl(node.name);
-        const cfg = vscode.workspace.getConfiguration("bilbo-devices");
-        const currentUserName = cfg.get<string>("netbox.username") ?? "-";
+        const currentUserName = getUsername();
+        console.log("Current user name:", currentUserName);
 
         const display = `${node.display} (${node.device_type?.display ?? "Unknown type"})`;
 
         const item = new vscode.TreeItem(display);
         const assignments = node.assignments ?? [];
-        const assignedToCurrentUser = assignments.map(a => a.contact.display).includes(currentUserName);
+        const assignedToCurrentUser = isAssignedToCurrentUser(assignments)
         let icon_colour;
         if (assignedToCurrentUser) {
-            icon_colour = "charts.blue";
+            icon_colour = DEVICE_MINE_COLOUR;
         } else {
             if (assignments.length > 0) {
-                icon_colour = "charts.red";
+                icon_colour = DEVICE_OTHER_COLOUR;
             } else {
-                icon_colour = "charts.green";
+                icon_colour = DEVICE_INACTIVE_COLOUR;
             }
         }
 

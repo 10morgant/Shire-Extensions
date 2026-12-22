@@ -1,13 +1,13 @@
 // The module 'vscode' contains the VS Code extensibility API
 // Import the module and reference it with the alias vscode in your code below
 import * as vscode from 'vscode';
-import {AllDevicesTree} from './devices/allDevicesView';
-import {Store} from './utils/store';
-import {DeviceService} from './devices/service';
-import {openDevicePage, updateHeader} from "./devices/functions";
-import {openLink} from "./utils/helpers";
-import {MyDevicesTree} from "./devices/myDevicesView";
-import {DeviceNode} from "./constants/types";
+import { AllDevicesTree } from './devices/allDevicesView';
+import { Store } from './utils/store';
+import { DeviceService } from './devices/service';
+import { openDevicePage, updateAllHeader, updateMyHeader } from "./devices/functions";
+import { openLink } from "./utils/helpers";
+import { MyDevicesTree } from "./devices/myDevicesView";
+import { DeviceNode } from "./constants/types";
 
 // This method is called when your extension is activated
 // Your extension is activated the very first time the command is executed
@@ -30,15 +30,31 @@ export function activate(context: vscode.ExtensionContext) {
         showCollapseAll: true
     });
     myDevicesTree.title = `My devices`
-    // updateHeader(myDevicesTree, devicesService.devices);
+    updateMyHeader(myDevicesTree, devicesService.devices);
 
 
     // vscode.window.registerTreeDataProvider('bilbo-devices.all-devices', allDevicesProvider);
     const allDevicesTree = vscode.window.createTreeView('bilbo-devices.all-devices', {
         treeDataProvider: allDevicesProvider,
-        showCollapseAll: true
+        showCollapseAll: false,
     });
-    updateHeader(allDevicesTree, devicesService.devices);
+    updateAllHeader(allDevicesTree, devicesService.devices);
+    const setCollapsed = (v: boolean) =>
+        vscode.commands.executeCommand('setContext', 'bilbo-devices.allCollapsed', v);
+    setCollapsed(false); // groups start expanded
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand('bilbo-devices.collapseAll', async () => {
+            await vscode.commands.executeCommand('workbench.actions.treeView.bilbo-devices.all-devices.collapseAll');
+            await setCollapsed(true);
+        }),
+        vscode.commands.registerCommand('bilbo-devices.expandAll', async () => {
+            for (const g of allDevicesProvider.getGroups()) {
+                await allDevicesTree.reveal(g, { expand: true, select: false, focus: false });
+            }
+            await setCollapsed(false);
+        }),
+    );
 
     vscode.commands.registerCommand('bilbo-devices.openDevicePage', openDevicePage);
     vscode.commands.registerCommand("bilbo-devices.refresh", () =>
@@ -82,15 +98,32 @@ export function activate(context: vscode.ExtensionContext) {
         devicesService.onDidChange(() => {
             allDevicesProvider.refresh()
             myDevicesProvider.refresh()
-            updateHeader(allDevicesTree, devicesService.devices)
+            updateAllHeader(allDevicesTree, devicesService.devices)
+            updateMyHeader(myDevicesTree, devicesService.devices)
         }), // tree updates
     );
 
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration(e => {
-            if (e.affectsConfiguration("bilbo-devices.netbox.username")) {
-                allDevicesProvider.refresh()
-                myDevicesProvider.refresh()
+            if (e.affectsConfiguration("bilbo-devices.netbox.apiPath") ||
+                e.affectsConfiguration("bilbo-devices.netbox.userPath") ||
+                e.affectsConfiguration("bilbo-devices.netbox.url")
+            ) {
+                vscode.window.withProgress(
+                    {
+                        location: vscode.ProgressLocation.Notification,
+                        title: "Refreshing netbox devices...",
+                        cancellable: false,
+                    },
+                    async () => {
+                        devicesService.refresh().then(() => {
+                            allDevicesProvider.refresh()
+                            myDevicesProvider.refresh()
+                        }).catch(err => {
+                            vscode.window.showErrorMessage(`Failed to refresh devices: ${err.message}`);
+                        });
+                    }
+                )
             }
             if (e.affectsConfiguration("bilbo-devices.netbox")) void devicesService.refresh();
             if (e.affectsConfiguration("bilbo-devices.netbox.autoRefreshInterval")) {

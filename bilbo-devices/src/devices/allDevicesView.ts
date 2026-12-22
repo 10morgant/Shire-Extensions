@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
-import {Store} from "../utils/store";
-import {DeviceService} from "./service";
-import {DeviceNode, TreeNode} from "../constants/types";
+import { Store } from "../utils/store";
+import { DeviceService } from "./service";
+import { DeviceNode, TreeNode } from "../constants/types";
+import { getUsername, isAssignedToCurrentUser } from "../utils/helpers";
+import { DEVICE_INACTIVE_COLOUR, DEVICE_MINE_COLOUR, DEVICE_OTHER_COLOUR } from "../constants";
 
 
 export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
@@ -33,6 +35,18 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
             .sort((a, b) => a.localeCompare(b));
     }
 
+    getParent(_node: TreeNode): TreeNode | undefined { return undefined; } // groups are top-level; devices are never revealed
+
+    getGroups(): TreeNode[] {
+        return this.getModels().map(model => ({ kind: "group", key: model, label: model }) as TreeNode);
+    }
+
+    // getUsername(): string {
+    //     const cfg = vscode.workspace.getConfiguration("bilbo-devices");
+    //     const username = readUserFromFile(cfg.get<string>("netbox.userPath", ""));
+    //     return username ?? "-";
+    // }
+
     getChildren(node?: TreeNode): vscode.ProviderResult<TreeNode[]> {
         if (!node) {
             const models = this.getModels();
@@ -44,10 +58,6 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
         }
 
         if (!("kind" in node)) return [];
-
-        const username = vscode.workspace
-            .getConfiguration("bilbo-devices")
-            .get<string>("netbox.username") ?? "-";
 
         return this.devicesService.devices
             .filter(device => {
@@ -64,7 +74,7 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
                 device_type: device.device_type,
                 comments: device.comments,
                 description: device.description,
-            }))  as DeviceNode[];
+            })) as DeviceNode[];
     }
 
     getTreeItem(node: TreeNode): vscode.TreeItem {
@@ -77,23 +87,19 @@ export class AllDevicesTree implements vscode.TreeDataProvider<TreeNode> {
             return item;
         }
 
-        // const url = deviceUrl(node.name);
-        const cfg = vscode.workspace.getConfiguration("bilbo-devices");
-        const currentUserName = cfg.get<string>("netbox.username") ?? "-";
-
         const display = `${node.display} (${node.device_type?.display ?? "Unknown type"})`;
 
         const item = new vscode.TreeItem(display);
         const assignments = node.assignments ?? [];
-        const assignedToCurrentUser = assignments.map(a => a.contact.display).includes(currentUserName);
+        const assignedToCurrentUser = isAssignedToCurrentUser(assignments)
         let icon_colour;
         if (assignedToCurrentUser) {
-            icon_colour = "charts.blue";
+            icon_colour = DEVICE_MINE_COLOUR;
         } else {
             if (assignments.length > 0) {
-                icon_colour = "charts.red";
+                icon_colour = DEVICE_OTHER_COLOUR;
             } else {
-                icon_colour = "charts.green";
+                icon_colour = DEVICE_INACTIVE_COLOUR;
             }
         }
 

@@ -2,9 +2,9 @@
 """Generate a comprehensive, randomised-but-reproducible set of test data in NetBox.
 
 Usage:
-    NETBOX_TOKEN=xxxx python3 scripts/netbox_test_data.py                # populate demo.netbox.dev
-    NETBOX_TOKEN=xxxx python3 scripts/netbox_test_data.py --sites 4      # smaller data set
-    NETBOX_TOKEN=xxxx python3 scripts/netbox_test_data.py --cleanup      # remove everything generated
+    python3 scripts/netbox_test_data.py                # populate demo.netbox.dev
+    python3 scripts/netbox_test_data.py --sites 4      # smaller data set
+    python3 scripts/netbox_test_data.py --cleanup      # remove everything generated
 
 Everything created is tagged `generated-test-data`, the run is idempotent
 (re-running skips objects that already exist) and uses only the standard library.
@@ -30,43 +30,54 @@ from typing import Any
 DEFAULT_URL = "https://demo.netbox.dev"
 TAG_SLUG = "generated-test-data"
 BATCH = 100
+TOKEN_FILE = os.path.expanduser("~/.tool_creds/netbox_api")
+
+
+def read_token() -> str | None:
+    """API token from ~/.tool_creds/netbox_api, or None if the file is missing/empty."""
+    try:
+        with open(TOKEN_FILE) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
 
 # --------------------------------------------------------------------------- #
 # Static catalogues the generator draws from
 # --------------------------------------------------------------------------- #
 
 REGIONS = {  # parent -> children
-    "Europe": ["United Kingdom", "Germany", "France"],
-    "North America": ["United States", "Canada"],
-    "Asia Pacific": ["Japan", "Australia", "Singapore"],
+    "Middle-earth": ["Gondor", "Rohan", "The Shire"],
+    "Westeros": ["The North", "The Reach"],
+    "Discworld": ["Ankh-Morpork", "Lancre", "Klatch"],
 }
 
 # code, city, country-region, lat, lon, timezone
 SITES = [
-    ("LON1", "London", "United Kingdom", 51.5072, -0.1276, "Europe/London"),
-    ("MAN1", "Manchester", "United Kingdom", 53.4808, -2.2426, "Europe/London"),
-    ("FRA1", "Frankfurt", "Germany", 50.1109, 8.6821, "Europe/Berlin"),
-    ("BER1", "Berlin", "Germany", 52.52, 13.405, "Europe/Berlin"),
-    ("PAR1", "Paris", "France", 48.8566, 2.3522, "Europe/Paris"),
-    ("NYC1", "New York", "United States", 40.7128, -74.006, "America/New_York"),
-    ("ASH1", "Ashburn", "United States", 39.0438, -77.4874, "America/New_York"),
-    ("DAL1", "Dallas", "United States", 32.7767, -96.797, "America/Chicago"),
-    ("TOR1", "Toronto", "Canada", 43.6532, -79.3832, "America/Toronto"),
-    ("TYO1", "Tokyo", "Japan", 35.6762, 139.6503, "Asia/Tokyo"),
-    ("SYD1", "Sydney", "Australia", -33.8688, 151.2093, "Australia/Sydney"),
-    ("SIN1", "Singapore", "Singapore", 1.3521, 103.8198, "Asia/Singapore"),
+    ("MTH1", "Minas Tirith", "Gondor", 1.0, 2.0, "UTC"),
+    ("OSG1", "Osgiliath", "Gondor", 1.7, 3.3, "UTC"),
+    ("EDO1", "Edoras", "Rohan", 2.4, 4.6, "UTC"),
+    ("HRN1", "Helm's Deep", "Rohan", 3.1, 5.9, "UTC"),
+    ("HOB1", "Hobbiton", "The Shire", 3.8, 7.2, "UTC"),
+    ("WNF1", "Winterfell", "The North", 4.5, 8.5, "UTC"),
+    ("WHB1", "White Harbor", "The North", 5.2, 9.8, "UTC"),
+    ("HGD1", "Highgarden", "The Reach", 5.9, 11.1, "UTC"),
+    ("OLD1", "Oldtown", "The Reach", 6.6, 12.4, "UTC"),
+    ("AMK1", "Ankh-Morpork", "Ankh-Morpork", 7.3, 13.7, "UTC"),
+    ("LNC1", "Lancre Town", "Lancre", 8.0, 15.0, "UTC"),
+    ("KLT1", "Al-Khali", "Klatch", 8.7, 16.3, "UTC"),
 ]
 
 SITE_GROUPS = ["Datacenter", "Colocation", "Office", "Edge", "Lab"]
 TENANT_GROUPS = ["Internal", "Customers", "Partners"]
-TENANT_WORDS_A = ["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark", "Wayne", "Wonka", "Cyberdyne",
-                  "Soylent", "Tyrell", "Aperture", "Vandelay", "Massive", "Oscorp", "Pied Piper"]
+TENANT_WORDS_A = ["Mithril", "Palantir", "Rivendell", "Dunharrow", "Beacon", "Valyrian", "Direwolf", "Lannisport",
+                  "Brass Lantern", "Unseen", "Patrician", "Klatchian", "Glimmerwood", "Ramtop",
+                  "Moonbridge", "Thistledown"]
 TENANT_WORDS_B = ["Corp", "Industries", "Systems", "Networks", "Labs", "Holdings", "Logistics", "Media"]
 RACK_ROLES = [("Network", "2196f3"), ("Compute", "4caf50"), ("Storage", "ff9800"), ("Management", "9c27b0")]
 RACK_STATUSES = ["active"] * 8 + ["planned", "reserved"]
 
-MANUFACTURERS = ["Cisco", "Juniper", "Arista", "Dell", "HPE", "Supermicro", "Lenovo", "Palo Alto Networks",
-                 "Fortinet", "APC", "Eaton", "Opengear", "F5", "NetApp", "Ubiquiti"]
+MANUFACTURERS = ["Durin Networks", "Mithrim Systems", "Gwaihir Networks", "Erebor Computing", "Khazad Hardware", "Rohirrim Micro", "Isengard Systems", "Barad Security",
+                 "Helm Defence", "Ent Power", "Entwash Power", "Beacon Console", "Anduin Load", "Silmaril Storage", "Lorien Wireless"]
 
 # role slug -> (name, colour, abbreviation, vm_role)
 ROLES = {
@@ -84,45 +95,45 @@ ROLES = {
 }
 
 PLATFORMS = [  # name, manufacturer (or None)
-    ("Cisco IOS-XE", "Cisco"), ("Cisco NX-OS", "Cisco"), ("Junos", "Juniper"), ("Arista EOS", "Arista"),
-    ("PAN-OS", "Palo Alto Networks"), ("FortiOS", "Fortinet"), ("Ubuntu 24.04", None), ("RHEL 9", None),
-    ("VMware ESXi 8", None), ("Windows Server 2022", None), ("Debian 12", None),
+    ("Durin OS", "Durin Networks"), ("Durin NX", "Durin Networks"), ("Mithrim OS", "Mithrim Systems"), ("Gwaihir EOS", "Gwaihir Networks"),
+    ("Barad OS", "Barad Security"), ("Helm OS", "Helm Defence"), ("Elvish Linux 24", None), ("Hobbit Linux 9", None),
+    ("Hyperion Hypervisor 8", None), ("Orc Server 2022", None), ("Dwarf Linux 12", None),
 ]
 PLATFORMS_BY_ROLE = {
-    "core-router": ["Junos", "Cisco IOS-XE", "Arista EOS"],
-    "distribution-switch": ["Cisco NX-OS", "Arista EOS"],
-    "access-switch": ["Cisco IOS-XE", "Junos"],
-    "firewall": ["PAN-OS", "FortiOS", "Junos"],
-    "server": ["Ubuntu 24.04", "RHEL 9", "VMware ESXi 8", "Windows Server 2022", "Debian 12"],
+    "core-router": ["Mithrim OS", "Durin OS", "Gwaihir EOS"],
+    "distribution-switch": ["Durin NX", "Gwaihir EOS"],
+    "access-switch": ["Durin OS", "Mithrim OS"],
+    "firewall": ["Barad OS", "Helm OS", "Mithrim OS"],
+    "server": ["Elvish Linux 24", "Hobbit Linux 9", "Hyperion Hypervisor 8", "Orc Server 2022", "Dwarf Linux 12"],
 }
 
 PLATFORM_MFR = dict(PLATFORMS)
 
 # Device types: manufacturer, model, u_height, role, data interfaces [(prefix, type, count)], psu count, console, mgmt
 DEVICE_TYPES = [
-    ("Cisco", "Catalyst 9300-48P", 1, "access-switch", [("GigabitEthernet1/0/", "1000base-t", 48), ("TenGigabitEthernet1/1/", "10gbase-x-sfpp", 4)], 2, True, True),
-    ("Cisco", "Nexus 93180YC-FX", 1, "distribution-switch", [("Ethernet1/", "25gbase-x-sfp28", 48), ("Ethernet1/", "100gbase-x-qsfp28", 6)], 2, True, True),
-    ("Cisco", "ASR 1001-X", 1, "core-router", [("TenGigabitEthernet0/0/", "10gbase-x-sfpp", 6)], 2, True, True),
-    ("Juniper", "MX204", 1, "core-router", [("et-0/0/", "100gbase-x-qsfp28", 4), ("xe-0/1/", "10gbase-x-sfpp", 8)], 2, True, True),
-    ("Juniper", "EX4300-48T", 1, "access-switch", [("ge-0/0/", "1000base-t", 48), ("xe-0/2/", "10gbase-x-sfpp", 4)], 2, True, True),
-    ("Juniper", "SRX345", 1, "firewall", [("ge-0/0/", "1000base-t", 16)], 1, True, True),
-    ("Arista", "7050SX3-48YC8", 1, "distribution-switch", [("Ethernet", "25gbase-x-sfp28", 48), ("Ethernet", "100gbase-x-qsfp28", 8)], 2, True, True),
-    ("Arista", "7280R3", 2, "core-router", [("Ethernet", "100gbase-x-qsfp28", 32)], 2, True, True),
-    ("Dell", "PowerEdge R650", 1, "server", [("NIC", "25gbase-x-sfp28", 2), ("NIC", "1000base-t", 2)], 2, False, True),
-    ("Dell", "PowerEdge R750", 2, "server", [("NIC", "25gbase-x-sfp28", 4)], 2, False, True),
-    ("Dell", "PowerEdge R7525", 2, "server", [("NIC", "10gbase-x-sfpp", 4)], 2, False, True),
-    ("HPE", "ProLiant DL360 Gen10", 1, "server", [("NIC", "10gbase-x-sfpp", 4)], 2, False, True),
-    ("HPE", "ProLiant DL380 Gen10", 2, "server", [("NIC", "10gbase-x-sfpp", 4)], 2, False, True),
-    ("Supermicro", "SYS-6029P-TRT", 2, "server", [("NIC", "10gbase-t", 4)], 2, False, True),
-    ("Lenovo", "ThinkSystem SR650", 2, "server", [("NIC", "25gbase-x-sfp28", 2)], 2, False, True),
-    ("Palo Alto Networks", "PA-3220", 1, "firewall", [("ethernet1/", "1000base-t", 12), ("ethernet1/", "10gbase-x-sfpp", 8)], 2, True, True),
-    ("Fortinet", "FortiGate 200F", 1, "firewall", [("port", "1000base-t", 16), ("port", "10gbase-x-sfpp", 8)], 2, True, True),
-    ("F5", "BIG-IP i5800", 1, "load-balancer", [("1.", "10gbase-x-sfpp", 8)], 2, True, True),
-    ("Opengear", "CM8100-10G", 1, "console-server", [("net", "1000base-t", 2)], 1, False, True),
-    ("APC", "AP8959 Rack PDU", 1, "pdu", [], 1, False, True),
-    ("Eaton", "ePDU G3 Metered", 1, "pdu", [], 1, False, True),
-    ("NetApp", "FAS8300", 4, "storage", [("e0", "25gbase-x-sfp28", 4)], 2, False, True),
-    ("Ubiquiti", "UniFi U6-Pro", 0, "wireless-ap", [("eth", "2.5gbase-t", 1)], 0, False, False),
+    ("Durin Networks", "Delving 9300-48P", 1, "access-switch", [("GigabitEthernet1/0/", "1000base-t", 48), ("TenGigabitEthernet1/1/", "10gbase-x-sfpp", 4)], 2, True, True),
+    ("Durin Networks", "Moria 93180", 1, "distribution-switch", [("Ethernet1/", "25gbase-x-sfp28", 48), ("Ethernet1/", "100gbase-x-qsfp28", 6)], 2, True, True),
+    ("Durin Networks", "Beorn 1001-X", 1, "core-router", [("TenGigabitEthernet0/0/", "10gbase-x-sfpp", 6)], 2, True, True),
+    ("Mithrim Systems", "MR204", 1, "core-router", [("et-0/0/", "100gbase-x-qsfp28", 4), ("xe-0/1/", "10gbase-x-sfpp", 8)], 2, True, True),
+    ("Mithrim Systems", "EL4300-48T", 1, "access-switch", [("ge-0/0/", "1000base-t", 48), ("xe-0/2/", "10gbase-x-sfpp", 4)], 2, True, True),
+    ("Mithrim Systems", "SG345", 1, "firewall", [("ge-0/0/", "1000base-t", 16)], 1, True, True),
+    ("Gwaihir Networks", "G7050-48YC8", 1, "distribution-switch", [("Ethernet", "25gbase-x-sfp28", 48), ("Ethernet", "100gbase-x-qsfp28", 8)], 2, True, True),
+    ("Gwaihir Networks", "G7280R", 2, "core-router", [("Ethernet", "100gbase-x-qsfp28", 32)], 2, True, True),
+    ("Erebor Computing", "Forge F650", 1, "server", [("NIC", "25gbase-x-sfp28", 2), ("NIC", "1000base-t", 2)], 2, False, True),
+    ("Erebor Computing", "Forge F750", 2, "server", [("NIC", "25gbase-x-sfp28", 4)], 2, False, True),
+    ("Erebor Computing", "Forge F7525", 2, "server", [("NIC", "10gbase-x-sfpp", 4)], 2, False, True),
+    ("Khazad Hardware", "Anvil A360 Gen1", 1, "server", [("NIC", "10gbase-x-sfpp", 4)], 2, False, True),
+    ("Khazad Hardware", "Anvil A380 Gen1", 2, "server", [("NIC", "10gbase-x-sfpp", 4)], 2, False, True),
+    ("Rohirrim Micro", "RM-6029-TRT", 2, "server", [("NIC", "10gbase-t", 4)], 2, False, True),
+    ("Isengard Systems", "Orthanc S650", 2, "server", [("NIC", "25gbase-x-sfp28", 2)], 2, False, True),
+    ("Barad Security", "BS-3220", 1, "firewall", [("ethernet1/", "1000base-t", 12), ("ethernet1/", "10gbase-x-sfpp", 8)], 2, True, True),
+    ("Helm Defence", "Helmgate 200F", 1, "firewall", [("port", "1000base-t", 16), ("port", "10gbase-x-sfpp", 8)], 2, True, True),
+    ("Anduin Load", "Anduin i5800", 1, "load-balancer", [("1.", "10gbase-x-sfpp", 8)], 2, True, True),
+    ("Beacon Console", "BC8100-10G", 1, "console-server", [("net", "1000base-t", 2)], 1, False, True),
+    ("Ent Power", "EP8959 Rack PDU", 1, "pdu", [], 1, False, True),
+    ("Entwash Power", "Entwash PDU Metered", 1, "pdu", [], 1, False, True),
+    ("Silmaril Storage", "SS8300", 4, "storage", [("e0", "25gbase-x-sfp28", 4)], 2, False, True),
+    ("Lorien Wireless", "Lorien L6-Pro", 0, "wireless-ap", [("eth", "2.5gbase-t", 1)], 0, False, False),
 ]
 
 # What goes in which kind of rack
@@ -134,10 +145,10 @@ DEVICE_STATUSES = ["active"] * 17 + ["planned", "staged", "offline", "decommissi
 VLANS = [(10, "Management", "management"), (20, "Servers", "production"), (30, "Storage", "storage"),
          (40, "DMZ", "dmz"), (50, "Guest-WiFi", "guest"), (100, "Voice", "voice")]
 IPAM_ROLES = ["management", "production", "storage", "dmz", "guest", "voice"]
-PROVIDERS = [("Lumen", "AS3356"), ("Zayo", "AS6461"), ("Cogent", "AS174"), ("Telia", "AS1299"), ("NTT", "AS2914"),
-             ("Colt", "AS8220")]
+PROVIDERS = [("Beacon Transit", "AS64512"), ("Gondor Fibre", "AS64513"), ("Rohan Carrier", "AS64514"),
+             ("Shire Telecom", "AS64515"), ("Westeros Backbone", "AS64516"), ("Discworld Link", "AS64517")]
 CIRCUIT_TYPES = ["Internet Transit", "MPLS", "Dark Fibre", "Cross-Connect", "Wavelength"]
-CLUSTER_TYPES = ["VMware vSphere", "Proxmox VE", "KVM", "Kubernetes"]
+CLUSTER_TYPES = ["Hyperion Cluster", "Palantir VE", "Ent KVM", "Mithril Orchestrator"]
 CLUSTER_GROUPS = ["Production", "Staging", "Development"]
 CONTACT_GROUPS = ["Network Operations", "Datacenter Facilities", "Security", "Vendors"]
 CONTACT_ROLES = ["Technical", "Administrative", "Emergency", "Billing"]
@@ -529,12 +540,12 @@ class Generator:
         rir = nb.ensure("ipam/rirs", {"slug": "rfc-1918"}, {"name": "RFC 1918", "is_private": True})
         for pfx in ("10.0.0.0/8",):
             nb.ensure("ipam/aggregates", {"prefix": pfx}, {"rir": rir["id"], "description": "Generated aggregate"})
-        for name in ("MGMT", "PROD", "DMZ"):
+        for name in ("Mithlond", "Bree", "Dale"):
             v = nb.ensure("ipam/vrfs", {"name": name}, {"rd": f"65000:{100 + len(self.ids['vrf'])}",
                                                         "enforce_unique": False})
             self.ids["vrf"][name] = v["id"]
 
-        mgmt_vrf = self.ref("vrf", "MGMT")
+        mgmt_vrf = self.ref("vrf", "Mithlond")
         site_ids = {c: self.ref("site", c) for c, *_ in self.site_specs}
         vlan_ids: dict[tuple[str, int], int] = {}
         prefixes = []
@@ -774,9 +785,9 @@ def generate_test_data(url: str = DEFAULT_URL, token: str | None = None, seed: i
                        skip: list[str] | None = None) -> None:
     """Populate NetBox with sites, locations, racks, tenants, manufacturers, device types, devices, IPAM,
     cabling, circuits, virtualisation and contacts. Safe to re-run."""
-    token = token or os.environ.get("NETBOX_TOKEN")
+    token = token or read_token()
     if not token:
-        raise SystemExit("Provide a token via the `token` argument or the NETBOX_TOKEN environment variable")
+        raise SystemExit(f"Provide a token via the `token` argument or {TOKEN_FILE}")
     nb = NetBox(url, token)
     status = nb.request("GET", "status")
     log(f"Connected to {url} (NetBox {status.get('netbox-version')})")
@@ -786,9 +797,9 @@ def generate_test_data(url: str = DEFAULT_URL, token: str | None = None, seed: i
 
 def cleanup_test_data(url: str = DEFAULT_URL, token: str | None = None) -> None:
     """Delete every object carrying the generated-test-data tag."""
-    token = token or os.environ.get("NETBOX_TOKEN")
+    token = token or read_token()
     if not token:
-        raise SystemExit("Provide a token via the `token` argument or the NETBOX_TOKEN environment variable")
+        raise SystemExit(f"Provide a token via the `token` argument or {TOKEN_FILE}")
     nb = NetBox(url, token)
     for path in CLEANUP_ORDER:
         params = {"slug": TAG_SLUG} if path == "extras/tags" else {"tag": TAG_SLUG}
@@ -814,7 +825,7 @@ def cleanup_test_data(url: str = DEFAULT_URL, token: str | None = None) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default=os.environ.get("NETBOX_URL", DEFAULT_URL))
-    ap.add_argument("--token", default=os.environ.get("NETBOX_TOKEN"), help="API token (or set NETBOX_TOKEN)")
+    ap.add_argument("--token", default=read_token(), help=f"API token (default: contents of {TOKEN_FILE})")
     ap.add_argument("--seed", type=int, default=42, help="random seed (same seed -> same data)")
     ap.add_argument("--sites", type=int, default=8, help=f"number of sites (max {len(SITES)})")
     ap.add_argument("--halls", type=int, default=2, help="locations (halls) per site")

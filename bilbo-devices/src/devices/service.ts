@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
-import {NETBOX_TOKEN} from "../constants/main";
 import {ContactAssignment, NetboxDevice, Page} from "../constants/types";
+import { readApiFromFile } from "../utils/helpers";
 
 
 export class DeviceService implements vscode.Disposable {
@@ -31,7 +31,10 @@ export class DeviceService implements vscode.Disposable {
     async nb<T>(path: string): Promise<T> {
         const cfg = vscode.workspace.getConfiguration("bilbo-devices");
         const nb_url = cfg.get<string>("netbox.url", "");
-        const token = NETBOX_TOKEN;
+        const token = readApiFromFile(cfg.get<string>("netbox.apiPath", ""));
+        if (!token) {
+            throw new Error("NetBox API token is not configured (setting 'bilbo-devices.netbox.apiPath').");
+        }
 
         if (!nb_url && !/^https?:\/\//i.test(path)) {
             throw new Error("NetBox URL is not configured (setting 'bilbo-devices.netbox.url').");
@@ -40,8 +43,8 @@ export class DeviceService implements vscode.Disposable {
         // Pagination "next" links from NetBox are absolute URLs.
         const url = /^https?:\/\//i.test(path) ? path : `${nb_url.replace(/\/+$/, "")}${path}`;
 
-        console.log(`Fetching URL: ${url}`);
-        console.table({path, nb_url, url, token});
+        // console.log(`Fetching URL: ${url}`);
+        // console.table({path, nb_url, url, token});
 
 
         let res: Response;

@@ -2,7 +2,7 @@
   "name": "bilbo-devices",
   "displayName": "Bilbo Devices Viewer",
   "description": "View the Bilbo Devices in a tree view, with links to the NetBox device pages.",
-  "version": "0.0.126",
+  "version": "0.0.149",
   "icon": "media/icon.png",
   "publisher": "local",
   "license": "MIT",
@@ -83,6 +83,18 @@
         "title": "Unpin Device",
         "category": "Bilbo Devices",
         "icon": "$(pinned)"
+      },
+      {
+        "command": "bilbo-devices.collapseAll",
+        "title": "Collapse All",
+        "category": "Bilbo Devices",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "bilbo-devices.expandAll",
+        "title": "Expand All",
+        "category": "Bilbo Devices",
+        "icon": "$(expand-all)"
       }
     ],
     "menus": {
@@ -98,6 +110,16 @@
         {
           "command": "bilbo-devices.toggleBrowser",
           "group": "navigation2"
+        },
+        {
+          "command": "bilbo-devices.collapseAll",
+          "when": "view == bilbo-devices.all-devices && !bilbo-devices.allCollapsed",
+          "group": "navigation"
+        },
+        {
+          "command": "bilbo-devices.expandAll",
+          "when": "view == bilbo-devices.all-devices && bilbo-devices.allCollapsed",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -132,16 +154,22 @@
             "default": "https://demo.netbox.dev",
             "markdownDescription": "URL of the NetBox instance."
           },
+          "bilbo-devices.netbox.apiPath": {
+            "type": "string",
+            "default": "~/.tool_creds/netbox_api",
+            "markdownDescription": "Path to the file containing the NetBox API token."
+          },
+          "bilbo-devices.netbox.userPath": {
+            "type": "string",
+            "default": "~/.tool_creds/netbox_user",
+            "markdownDescription": "Path to the file containing the NetBox username."
+          },
           "bilbo-devices.netbox.filters": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
             "markdownDescription": "Query parameters used to filter devices from the NetBox API."
-          },
-          "bilbo-devices.netbox.username": {
-            "type": "string",
-            "markdownDescription": "Username for the NetBox instance."
           },
           "bilbo-devices.netbox.integratedBrowser": {
             "type": "boolean",
